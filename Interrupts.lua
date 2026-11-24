@@ -475,7 +475,9 @@ local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("SPELLS_CHANGED")
-events:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")
+-- Yours only: plainly registered, this fires for every party member, arena
+-- opponent and nameplate too, and each one rebuilt the interrupt list.
+events:RegisterUnitEvent("PLAYER_SPECIALIZATION_CHANGED", "player")
 events:RegisterEvent("UNIT_PET")
 
 events:SetScript("OnEvent", function(_, event, arg1)
