@@ -1,5 +1,10 @@
 # nugsCastBars — changelog
 
+## 0.12.2
+
+- **Updated for patch 12.1.7.** No behaviour changes — this marks the addon as current
+  so the client stops reporting it out of date.
+
 ## 0.12.1
 
 - **Other players' spec changes are ignored now.** The game announces a spec change
