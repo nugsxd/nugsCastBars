@@ -136,7 +136,7 @@ end
 local function Build()
     if frame then return end
 
-    local f = CreateFrame("Frame", "nugsCastBarsGCD", UIParent)
+    local f = CreateFrame("Frame", "nugsCastBarsGCD", NCB.Display)
     f:SetFrameStrata("MEDIUM")
     f:SetMovable(true)
     f:SetClampedToScreen(true)

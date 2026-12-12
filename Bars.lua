@@ -172,7 +172,7 @@ local function AddBorder(frame)
 end
 
 local function CreateBar(cfgKey, unit, index)
-    local f = CreateFrame("Frame", "nugsCastBar_" .. unit, UIParent)
+    local f = CreateFrame("Frame", "nugsCastBar_" .. unit, NCB.Display)
     f.cfgKey = cfgKey
     f.unit   = unit
     f.index  = index
@@ -442,6 +442,57 @@ function Bars:ApplyAll()
     NCB.GCD:Apply()
     NCB.GCD:Check()
     if not NCB.db.locked then self:ShowPreviews() end
+    self:ApplyHide()
+end
+
+--------------------------------------------------------------------------------
+-- Hide while flying / in a vehicle / in a pet battle
+--
+-- One Hide on NCB.Display, the parent of every bar, the GCD bar and the announcement.
+-- Each bar still shows and hides itself for its own casts exactly as before, and
+-- keeps doing so underneath while held - events reach a hidden frame - so when the
+-- hold lifts, whatever is on screen is whatever is really being cast.
+--
+-- Not SetAlpha: a finished bar's fade writes its own alpha every frame, and the two
+-- would fight. Nothing here is protected, so a vehicle mid-combat is no obstacle.
+-- Blizzard's own bars are not touched in either direction: "Hide Blizzard's bar"
+-- works by unregistering their events, which this never undoes.
+--------------------------------------------------------------------------------
+
+-- The reason the bars are being held off screen right now, or nil. Placing the bars
+-- and a test cast both win: neither happens by accident, and either one invisible
+-- would look broken.
+function Bars:HeldBy()
+    local db = NCB.db
+    if not (db and db.locked) then return nil end
+    for _, f in ipairs(Bars.list) do
+        if f.preview or (f.cast and f.cast.fake) or (f.finish and f.finish.fake) then
+            return nil
+        end
+    end
+    return NCB.HideReason(db.hideWhen)
+end
+
+function Bars:ApplyHide()
+    local holder = NCB.Display
+    local hide   = self:HeldBy() ~= nil
+    if hide == not holder:IsShown() then return end
+
+    if hide then
+        holder:Hide()
+        return
+    end
+
+    -- Coming back. OnUpdate does not run on a hidden frame, so bring every bar up to
+    -- now before the first frame draws: a cast in progress lands at the right place,
+    -- and one that finished while hidden retires instead of flashing its fade.
+    for _, f in ipairs(Bars.list) do
+        if f:IsShown() then self:Advance(f, 0) end
+    end
+    -- An interrupt landed while hidden is old news; it is not saved up to play now.
+    NCB.Interrupts:DropFlash()
+    holder:Show()
+    NCB.GCD:Check()
 end
 
 --------------------------------------------------------------------------------
@@ -595,6 +646,8 @@ function Bars:Begin(f, cast)
 
     self:LayoutPips(f)
     self:Redraw(f)
+    -- A test cast you asked for is shown even while flying.
+    if cast.fake then self:ApplyHide() end
 end
 
 -- Re-read the client after a push-back or a channel tick changed the numbers.
@@ -637,6 +690,7 @@ function Bars:Finish(f, kind)
     f.finish = {
         at    = GetTime(),
         kind  = kind,
+        fake  = cast.fake,   -- a test cast keeps the bars on screen until it fades
         color = (kind == "success") and cfg.colorSuccess or cfg.colorFailed,
         label = (kind == "interrupted") and "Interrupted"
                 or (kind == "failed") and "Failed"
@@ -901,6 +955,10 @@ function NCB.Diagnostics()
         NCB.db.enabled and "on" or "OFF",
         NCB.db.locked and "locked" or "unlocked",
         NCB.secretsExist and "present" or "absent"))
+    local held = Bars:HeldBy()
+    print(string.format("  display: %s",
+        held and ("|cffd8a13fhidden|r (" .. held .. ")") or
+        (NCB.Display:IsShown() and "on screen" or "|cffff4040hidden, no reason|r")))
 
     for _, f in ipairs(Bars.list) do
         local cfg = NCB.Config(f.cfgKey)
@@ -1210,12 +1268,15 @@ function Bars:Advance(f, elapsed)
     if f.finish then
         local age = now - f.finish.at
         if age >= cfg.holdTime + cfg.fadeTime then
+            local wasTest = f.finish.fake
             f.finish = nil
             if f.preview then
                 self:StartPreview(f)
             else
                 f:Hide()
             end
+            -- The test that was holding the bars up while flying is over.
+            if wasTest then self:ApplyHide() end
         elseif age > cfg.holdTime then
             f:SetAlpha(1 - (age - cfg.holdTime) / math.max(cfg.fadeTime, 0.01))
         end
@@ -1387,6 +1448,8 @@ function Bars:SetLocked(locked)
     else
         self:ShowPreviews()
     end
+    -- Placing wins over "hide while flying", and locking hands the decision back.
+    self:ApplyHide()
     if NCB.RefreshOptions then NCB.RefreshOptions() end
 end
 

@@ -16,6 +16,14 @@ NCB.name    = ADDON_NAME
 NCB.version = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON_NAME, "Version"))
               or "0.1.0"
 
+-- Every on-screen piece of the addon - the bars, the GCD bar and the interrupt
+-- announcement - is parented here rather than straight to UIParent, so "hide while
+-- flying" is one Hide on this frame. Each bar keeps its own Show/Hide for its own
+-- cast and never learns the difference; see Bars:ApplyHide. Same size and scale as
+-- UIParent, so a bar's position means exactly what it did before.
+NCB.Display = CreateFrame("Frame", "nugsCastBarsDisplay", UIParent)
+NCB.Display:SetAllPoints(UIParent)
+
 local PREFIX = "|cff6fc2ffnugsCastBars|r: "
 function NCB.Print(msg)
     print(PREFIX .. tostring(msg))
@@ -450,9 +458,21 @@ local BAR_OVERRIDES = {
     boss   = { point = "RIGHT",  x = -360, y = 120, width = 200, height = 20 },
 }
 
+-- Copied rather than shared, so nothing that writes to the defaults can reach the
+-- table nugsHide.lua hands every caller. Guarded so Core.lua still loads on its own
+-- (the custom-sounds test does exactly that); in game the .toc loads nugsHide first.
+local function HideDefaults()
+    local out = {}
+    for k, v in pairs(NCB.HIDE_DEFAULTS or {}) do out[k] = v end
+    return out
+end
+
 NCB.defaults = {
     enabled       = true,
     locked        = true,
+    -- Take every bar off screen while flying, in a vehicle or in a pet battle. Each
+    -- of the three is its own switch; nugsHide.lua reads the states.
+    hideWhen      = HideDefaults(),
     minimapHidden = false,
     minimapAngle  = 200,
     -- Optional hand-typed spell ids to treat as your interrupt, replacing the
@@ -805,6 +825,10 @@ events:SetScript("OnEvent", function(_, event, arg1)
         NCB.Interrupts:ApplyDisplay()
         NCB.Bars:ApplyAll()
         NCB.Bars:HideBlizzard()
+        -- Reads the db through a function every time: a profile load replaces the
+        -- settings' contents, and a captured table would go on answering for the old.
+        NCB.WatchHide(function() return NCB.db and NCB.db.hideWhen end,
+                      function() NCB.Bars:ApplyHide() end)
     end
 end)
 

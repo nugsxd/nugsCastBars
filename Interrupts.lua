@@ -276,7 +276,7 @@ end
 local function BuildDisplay()
     if display then return end
 
-    local f = CreateFrame("Frame", "nugsCastBarsAnnounce", UIParent)
+    local f = CreateFrame("Frame", "nugsCastBarsAnnounce", NCB.Display)
     f:SetSize(360, 44)
     f:SetFrameStrata("HIGH")
     f:SetMovable(true)
@@ -387,6 +387,15 @@ function Interrupts:Flash(text, secretName)
     display:SetAlpha(1)
     display:Show()
     display.anim:Play()
+end
+
+-- Called as "hide while flying" lets go. An announcement that fired while the
+-- display was held never ran its fade (animations do not advance on a hidden frame),
+-- so it would otherwise pop up now, about something that happened a while ago.
+function Interrupts:DropFlash()
+    if not (display and NCB.db and NCB.db.locked) then return end
+    display.anim:Stop()
+    display:Hide()
 end
 
 -- Joins the bars' lock, so one unlock places everything at once.

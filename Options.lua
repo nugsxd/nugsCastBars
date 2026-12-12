@@ -1845,6 +1845,20 @@ local function BuildGeneralPanel(content)
             NCB.SetMinimapShown(v)
         end), ROW_H)
 
+    G:Header("Hide the bars")
+    G:Hint("Every bar, the GCD bar and the interrupt announcement go away while any of\n" ..
+           "these is true, and come back as it ends. Unlocking or a test cast still shows them.")
+    for _, opt in ipairs(NCB.HIDE_OPTIONS) do
+        -- Check runs ApplyAll after the setter, which re-applies the hide.
+        G:Add(Check(content, opt.label,
+            function() return (NCB.db.hideWhen or {})[opt.key] end,
+            function(v)
+                NCB.db.hideWhen = NCB.db.hideWhen or {}
+                NCB.db.hideWhen[opt.key] = v and true or false
+                if NCB.RecheckHide then NCB.RecheckHide() end
+            end, opt.tip), ROW_H)
+    end
+
     G:Header("Your interrupt")
     G:Hint("Colouring a cast by whether you can kick it needs to know which spell\n" ..
            "your interrupt is. That is worked out from your class and spellbook, and\n" ..

@@ -1,5 +1,16 @@
 # nugsCastBars — changelog
 
+## 0.13.0
+
+- **The bars hide while you fly, sit in a vehicle or fight a pet battle.** Three
+  switches on the General tab, under "Hide the bars", all on to start with. Every
+  bar goes, along with the GCD bar and the interrupt announcement, and they come
+  back the moment you land or get out. A cast that is still going when they come
+  back shows where it really is, not where it was when they went away.
+
+  Blizzard's own bars stay hidden throughout if you have them switched off. Unlocking
+  the bars to move them, or running a test cast, still shows everything while flying.
+
 ## 0.12.2
 
 - **Updated for patch 12.1.7.** No behaviour changes — this marks the addon as current
