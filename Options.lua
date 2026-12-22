@@ -340,11 +340,13 @@ local function Slider(parent, title, minV, maxV, step, getter, setter, fmt)
     }
 
     local function CommitTyped(text)
-        local n = tonumber(text)
+        -- The box shows its unit ("26 px"), so a number typed in front of one counts.
+        local n = tonumber(text) or tonumber(text:match("^%s*(-?%d*%.?%d+)"))
         -- Do nothing when the text already matches the live value. Losing focus fires
         -- this too, so clicking straight onto the slider would otherwise re-apply
         -- whatever was in the box over the value you just clicked - which reads as
         -- the slider jumping out from under you.
+        if text == string.format(fmt or "%.2f", getter() or 0) then n = nil end
         if n and math.abs(n - (getter() or 0)) < 1e-6 then n = nil end
         if n then
             if n < minV then n = minV elseif n > maxV then n = maxV end
@@ -508,12 +510,13 @@ local function Swatch(parent, text, getter, hasAlpha)
     fs:SetTextColor(unpack(C.text))
 
     b:SetScript("OnClick", function()
+        -- The colour this swatch stood for when it was clicked. The picker stays open
+        -- while you change tabs, and asking again would recolour the other bar.
         local color = getter()
         ShowColorPicker(color[1], color[2], color[3], color[4] or 1, hasAlpha,
             function(r, g, b2, a)
-                local c = getter()
-                c[1], c[2], c[3] = r, g, b2
-                if hasAlpha then c[4] = a end
+                color[1], color[2], color[3] = r, g, b2
+                if hasAlpha then color[4] = a end
                 NCB.Bars:ApplyAll()
                 NCB.RefreshOptions()
             end)
@@ -563,6 +566,8 @@ local function EditBox(parent, getter, setter, placeholder)
     eb:SetScript("OnEnterPressed", commit)
     eb:SetScript("OnEditFocusLost", commit)
     eb:SetScript("OnEscapePressed", function(self)
+        -- Put back first: losing focus saves whatever is in the box.
+        self:SetText(getter() or "")
         self:ClearFocus()
         NCB.RefreshOptions()
     end)
@@ -594,6 +599,21 @@ end
 -- screen button underneath the popup, shown and hidden with it. It swallows the click
 -- that dismisses - first click closes, second one acts - which is how every dropdown
 -- in the game behaves, Blizzard's included.
+-- Listen for Escape, but never at the price of the keyboard. A frame that listens
+-- without passing keys on swallows all of them, and passing them on cannot be switched
+-- on in combat - so one first built mid-fight stays deaf until it is next opened.
+local function ListenForKeys(frame)
+    local function listen()
+        if frame.nugsListening or InCombatLockdown() then return end
+        frame.nugsListening = true
+        frame:SetPropagateKeyboardInput(true)
+        frame:EnableKeyboard(true)
+    end
+    frame:EnableKeyboard(false)
+    frame:HookScript("OnShow", listen)
+    listen()
+end
+
 local function AttachPopupBehaviour(popup, closeOnOutside)
     local catcher
     if closeOnOutside then
@@ -608,8 +628,7 @@ local function AttachPopupBehaviour(popup, closeOnOutside)
     -- for every other key, so this never swallows movement or typing; it is turned off
     -- only for the Escape that is actually being handled, which is what stops the same
     -- press also reaching CloseSpecialWindows and shutting the window.
-    popup:EnableKeyboard(true)
-    SafePropagate(popup, true)
+    ListenForKeys(popup)
     popup:SetScript("OnKeyDown", function(self, key)
         if key == "ESCAPE" and not InCombatLockdown() then
             SafePropagate(self, false)
@@ -643,6 +662,9 @@ local function AttachPopupBehaviour(popup, closeOnOutside)
         SafePropagate(self, true)
         if catcher then catcher:Hide() end
     end)
+    -- Frames are born shown, so without this the first opening is not a change and
+    -- nothing above runs for it.
+    popup:Hide()
     return popup
 end
 
@@ -1347,6 +1369,9 @@ end
 local tabs = {}
 
 local function SelectTab(key)
+    -- Finish what is being typed while it still belongs to the tab it was typed on.
+    local focus = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
+    if focus then focus:ClearFocus() end
     currentKey = key
     for _, tab in ipairs(tabs) do
         local on = (tab.key == key)
@@ -2211,8 +2236,7 @@ local function BuildMoveBar()
 
     -- Escape locks rather than just dismissing the bar. Hiding it while things were
     -- still unlocked would leave the state with nothing on screen to end it.
-    f:EnableKeyboard(true)
-    SafePropagate(f, true)
+    ListenForKeys(f)
     f:SetScript("OnKeyDown", function(self, key)
         if key == "ESCAPE" and not InCombatLockdown() then
             SafePropagate(self, false)

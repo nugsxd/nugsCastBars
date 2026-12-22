@@ -324,19 +324,23 @@ function NCB.PlayCue(name)
     end
 end
 
-function NCB.TexturePath(name)
-    for _, entry in ipairs(NCB.TextureList()) do
+-- One name to one path. Asked for directly rather than looked up in the lists above:
+-- those fetch every texture and font you have installed, and this runs several times
+-- per bar on every step of a slider drag.
+local function MediaPath(stock, lsmKind, name)
+    for _, entry in ipairs(stock) do
         if entry.name == name then return entry.path end
     end
-    return STOCK_TEXTURES[1].path
+    local LSM = _G.LibStub and _G.LibStub("LibSharedMedia-3.0", true)
+    if LSM and name then
+        local ok, path = pcall(LSM.Fetch, LSM, lsmKind, name, true)
+        if ok and type(path) == "string" then return path end
+    end
+    return stock[1].path
 end
 
-function NCB.FontPath(name)
-    for _, entry in ipairs(NCB.FontList()) do
-        if entry.name == name then return entry.path end
-    end
-    return STOCK_FONTS[1].path
-end
+function NCB.TexturePath(name) return MediaPath(STOCK_TEXTURES, "statusbar", name) end
+function NCB.FontPath(name)    return MediaPath(STOCK_FONTS, "font", name) end
 
 NCB.OUTLINES     = { "NONE", "OUTLINE", "THICKOUTLINE" }
 NCB.ICON_SIDES   = { "LEFT", "RIGHT", "NONE" }
@@ -565,19 +569,29 @@ local function NormaliseBars()
     end
 end
 
+-- Everything that has to follow when the settings are replaced wholesale, whether by a
+-- copy from another character or a saved profile. Either can predate a setting, so the
+-- gaps are filled before anything draws from it.
+function NCB.AfterSettingsReplaced()
+    CopyDefaults(NCB.db, NCB.defaults)
+    NormaliseBars()
+    if NCB.Interrupts then
+        NCB.Interrupts:Rebuild()
+        NCB.Interrupts:UpdateWatcher()
+    end
+    if NCB.Bars then
+        NCB.Bars:HideBlizzard()
+        NCB.Bars:ApplyAll()
+    end
+    if NCB.RefreshOptions then NCB.RefreshOptions() end
+end
+
 local function InitDB()
     -- Settings are per character. See nugsProfile.lua for why nothing is linked.
     NCB.db = NCB.Profile:Init({
         global   = "nugsCastBarsDB",
         defaults = NCB.defaults,
-        onApply  = function()
-            -- A copied-in profile has had the same chance to be missing a bar block
-            -- as one read off disk, so it gets the same top-up before anything draws
-            -- from it.
-            NormaliseBars()
-            if NCB.Bars then NCB.Bars:ApplyAll() end
-            if NCB.RefreshOptions then NCB.RefreshOptions() end
-        end,
+        onApply  = NCB.AfterSettingsReplaced,
     })
 
     nugsCastBarsCharDB = CopyDefaults(nugsCastBarsCharDB or {}, NCB.charDefaults)
@@ -615,6 +629,7 @@ local PROFILE_SKIP = {
     activeProfile = true,   -- a record ABOUT profiles, never part of one
     minimapAngle  = true,   -- where you dragged the button is not a look
     minimapHidden = true,
+    locked        = true,   -- whether you are placing bars right now
 }
 
 local function ProfileDeepCopy(v)
@@ -653,12 +668,23 @@ end
 function NCB.LoadProfile(name)
     local snap = NCB.Profile.account.profiles and NCB.Profile.account.profiles[name]
     if not snap then return false end
+    local mySounds = NCB.db.customSounds
     for k, v in pairs(snap) do
         if not PROFILE_SKIP[k] then NCB.db[k] = ProfileDeepCopy(v) end
     end
+    -- Sound files added since the profile was saved are kept, not dropped with it.
+    if type(mySounds) == "table" and type(NCB.db.customSounds) == "table"
+       and mySounds ~= NCB.db.customSounds then
+        local have = {}
+        for _, s in ipairs(NCB.db.customSounds) do have[s.name] = true end
+        for _, s in ipairs(mySounds) do
+            if not have[s.name] then
+                NCB.db.customSounds[#NCB.db.customSounds + 1] = ProfileDeepCopy(s)
+            end
+        end
+    end
     NCB.Profile.account.activeProfile = name
-    if NCB.Bars and NCB.Bars.ApplyAll then NCB.Bars:ApplyAll() end
-    if NCB.RefreshOptions then NCB.RefreshOptions() end
+    NCB.AfterSettingsReplaced()
     return true
 end
 
@@ -668,9 +694,9 @@ end
 -- Returns the name and whether the live settings still MATCH it. Loading a profile
 -- and then nudging one slider leaves you on "Raid, modified" - which is the honest
 -- answer, and the one that stops somebody assuming their change was saved.
-local function ProfileSnapshot()
+local function ProfileSnapshot(from)
     local snap = {}
-    for k, v in pairs(NCB.db) do
+    for k, v in pairs(from) do
         if not PROFILE_SKIP[k] then snap[k] = ProfileDeepCopy(v) end
     end
     return snap
@@ -688,7 +714,7 @@ function NCB.ProfileStatus()
     local name = NCB.Profile.account.activeProfile
     local stored = name and NCB.Profile.account.profiles and NCB.Profile.account.profiles[name]
     if not stored then return nil, false end
-    return name, SameSettings(ProfileSnapshot(), stored)
+    return name, SameSettings(ProfileSnapshot(NCB.db), ProfileSnapshot(stored))
 end
 
 function NCB.DeleteProfile(name)

@@ -1,5 +1,24 @@
 # nugsCastBars — changelog
 
+## 0.13.1
+
+- **Casting the same spell twice in a row** no longer lets the end of the first cast
+  finish the bar of the second.
+- An interrupted or finished bar no longer keeps the "interrupt ready" colour.
+- Empowered casts: the stage markers are in the right places, and a cast you let go of
+  too early no longer shows as a success.
+- Loading a profile or copying another character's settings applies all of it: the
+  interrupt, its announcements and hiding Blizzard's bar used to wait for a reload.
+  Custom sounds you've added since are kept.
+- The colour picker stays with the bar you opened it for when you change tabs, and
+  Escape in a text box really does cancel.
+- Stacked bars with the target on its own line no longer overlap.
+- The global cooldown bar restarts when a queued ability follows on without a gap.
+- Clicking outside a list closes it the first time you open it too.
+- Opening a list in combat for the first time no longer eats your key presses.
+- Lighter: changing a setting no longer looks up every font and texture you have.
+- Typing a number into a slider's box works with its unit still there, like "30 px".
+
 ## 0.13.0
 
 - **The bars hide while you fly, sit in a vehicle or fight a pet battle.** Three

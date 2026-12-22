@@ -379,6 +379,9 @@ function GCD:Tick()
     local cfg = NCB.db.gcd
     if not self:ShouldShow() then
         if frame:IsShown() then frame:Hide() end
+        -- Forgotten, or a global already running when the bar comes back would not
+        -- count as one that started, and nothing would be drawn for it.
+        self.wasActive = nil
         return
     end
 
@@ -401,6 +404,13 @@ function GCD:Tick()
         if cfg.mode == "window" then self:ArmTimer() end
         frame:SetAlpha(1)
         frame:Show()
+
+    elseif active and cfg.mode == "window" and self.startedAt
+           and now - self.startedAt > self:Length() + 0.05 then
+        -- Still running past its own length: a queued press started the next global
+        -- between two looks, so there was no gap to notice.
+        self.startedAt = now
+        self:ArmTimer()
 
     elseif (not active) and self.wasActive then
         -- Measure what that one actually took. Always legal: our own clock.

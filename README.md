@@ -3,7 +3,7 @@
 Cast bars for **you, your target, your focus, your pet and up to five bosses** —
 one addon, one look, and the same controls on every bar.
 
-Retail only (Interface 120007 / Midnight). Open the options with **`/ncast`**, or
+Retail and WoW Forever. Open the options with **`/ncast`**, or
 left-click the minimap button.
 
 ---

@@ -326,7 +326,7 @@ function Bars:ApplyBar(f)
         f:SetPoint(cfg.point, UIParent, cfg.relPoint or cfg.point, cfg.x, cfg.y)
     else
         local prev = Bars.list[f.listIndex - 1]
-        local gap  = cfg.spacing + (cfg.showTarget and cfg.targetPos == "below" and cfg.fontSize + 2 or 0)
+        local gap  = cfg.spacing + (cfg.showTarget and cfg.targetPos ~= "right" and cfg.fontSize + 2 or 0)
         if cfg.grow == "up" then
             f:SetPoint("BOTTOM", prev, "TOP", 0, gap)
         else
@@ -704,6 +704,7 @@ function Bars:Finish(f, kind)
     f.cast = nil
 
     f.uninterruptible:SetAlpha(0)
+    f.interrupt:SetAlpha(0)
     if ownsValue then
         f.bar:SetValue(kind == "success" and 1 or (f.bar:GetValue() or 0))
     else
@@ -736,6 +737,15 @@ local function SameSpell(f, spellID)
     return mine == spellID
 end
 
+-- The same question, asked of the cast rather than the spell where the event says
+-- which one it means. Two casts of one spell back to back share a spell id, and the
+-- end of the first can arrive after the second has started.
+local function SameCast(f, spellID, barID)
+    barID = Plain(barID)
+    if f.cast and f.cast.barID and barID then return f.cast.barID == barID end
+    return SameSpell(f, spellID)
+end
+
 -- Whether the cast this bar is drawing is STILL RUNNING according to the client.
 --
 -- The one question that separates a real failure from a queued one. Pressing the
@@ -764,7 +774,10 @@ local function StillCasting(f, unit)
     return true
 end
 
-function Bars:OnUnitEvent(f, event, unit, castGUID, spellID, interruptedBy)
+-- What follows the spell id differs by event: the cast's barID on SUCCEEDED and STOP,
+-- (interruptedBy, barID) on INTERRUPTED and CHANNEL_STOP, and (complete,
+-- interruptedBy, barID) on EMPOWER_STOP.
+function Bars:OnUnitEvent(f, event, unit, castGUID, spellID, arg4, arg5, arg6)
     if unit ~= f.unit then return end
     if NCB.debug then
         -- tostring() on a secret value is itself off limits, so the id is reported
@@ -792,9 +805,9 @@ function Bars:OnUnitEvent(f, event, unit, castGUID, spellID, interruptedBy)
         end
 
     elseif event == "UNIT_SPELLCAST_INTERRUPTED" then
-        NCB.Interrupts:OnInterrupted(unit, spellID, interruptedBy,
+        NCB.Interrupts:OnInterrupted(unit, spellID, arg4,
                                      f.cast and f.cast.name or nil)
-        if f.cast and SameSpell(f, spellID) then self:Finish(f, "interrupted") end
+        if f.cast and SameCast(f, spellID, arg5) then self:Finish(f, "interrupted") end
 
     elseif event == "UNIT_SPELLCAST_FAILED" or event == "UNIT_SPELLCAST_FAILED_QUIET" then
         -- The client is asked whether the cast is still running before the bar calls
@@ -809,7 +822,7 @@ function Bars:OnUnitEvent(f, event, unit, castGUID, spellID, interruptedBy)
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         -- Also fires for instants, and once per channel tick. Only the spell the
         -- bar is actually drawing, and only a non-channel one, ends here.
-        if f.cast and not f.cast.channel and SameSpell(f, spellID) then
+        if f.cast and not f.cast.channel and SameCast(f, spellID, arg4) then
             self:Finish(f, "success")
         end
 
@@ -817,14 +830,22 @@ function Bars:OnUnitEvent(f, event, unit, castGUID, spellID, interruptedBy)
         -- A channel has no INTERRUPTED event of its own: being kicked shows up here,
         -- as a CHANNEL_STOP that carries somebody in `interruptedBy`. Without this a
         -- kicked channel finished green, as though it had run its course.
-        NCB.Interrupts:OnInterrupted(unit, spellID, interruptedBy,
+        NCB.Interrupts:OnInterrupted(unit, spellID, arg4,
                                      f.cast and f.cast.name or nil)
-        if f.cast and SameSpell(f, spellID) then
-            self:Finish(f, interruptedBy and "interrupted" or "success")
+        if f.cast and SameCast(f, spellID, arg5) then
+            self:Finish(f, arg4 and "interrupted" or "success")
         end
 
-    elseif event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_EMPOWER_STOP" then
-        if f.cast and SameSpell(f, spellID) then self:Finish(f, "success") end
+    elseif event == "UNIT_SPELLCAST_EMPOWER_STOP" then
+        NCB.Interrupts:OnInterrupted(unit, spellID, arg5,
+                                     f.cast and f.cast.name or nil)
+        if f.cast and SameCast(f, spellID, arg6) then
+            self:Finish(f, (arg5 and "interrupted")
+                           or (Plain(arg4) == false and "failed") or "success")
+        end
+
+    elseif event == "UNIT_SPELLCAST_STOP" then
+        if f.cast and SameCast(f, spellID, arg4) then self:Finish(f, "success") end
     end
 end
 
@@ -1191,7 +1212,8 @@ function Bars:TargetColor(f, cast)
 end
 
 -- Empowered casts (evoker) hold at each stage; the dividers mark where. 12.0 hands
--- out the boundaries as percentages, which is all the drawing needs - though which
+-- out the share of the cast each stage takes, so a boundary is the shares so far added
+-- up, and the last one is the end of the bar. That is all the drawing needs - though which
 -- stage is *currently* held is no longer knowable by anyone, addons included.
 function Bars:LayoutPips(f)
     for _, pip in ipairs(f.pips) do pip:Hide() end
@@ -1203,11 +1225,13 @@ function Bars:LayoutPips(f)
     if not ok or type(percentages) ~= "table" then return end
 
     local cfg = NCB.Config(f.cfgKey)
+    local p = 0
     for index, percentage in ipairs(percentages) do
-        local p   = Plain(percentage)
-        local pip = f.pips[index]
-        if not (p and pip) then break end
-        if p > 0 and p < 1 then
+        local share = Plain(percentage)
+        local pip   = f.pips[index]
+        if not (share and pip) then break end
+        p = p + share
+        if p > 0 and p < 0.995 then
             pip:ClearAllPoints()
             pip:SetPoint("TOP", f.bar, "TOPLEFT", cfg.width * p, 0)
             pip:SetPoint("BOTTOM", f.bar, "BOTTOMLEFT", cfg.width * p, 0)
@@ -1231,28 +1255,26 @@ end
 -- them anyway - that is the whole point of it - so "time remaining" always works.
 -- "Elapsed" needs a subtraction, which secrets may refuse, so it is attempted and
 -- falls back to the remaining time rather than to nothing.
+local function Subtract(a, b) return a - b end
+
 local function WriteTimerText(f, cfg, obj)
     local fmt = "%." .. cfg.decimals .. "f"
 
     local ok, remaining = pcall(obj.GetRemainingDuration, obj)
     if not ok then f.time:SetText("") return end
 
-    local function justRemaining()
+    local total, spent
+    if cfg.timeFormat ~= "remaining" and obj.GetTotalDuration then
+        local okTotal, length = pcall(obj.GetTotalDuration, obj)
+        if okTotal and length then
+            local okMath, gone = pcall(Subtract, length, remaining)
+            if okMath then total, spent = length, gone end
+        end
+    end
+
+    if not total then
         f.time:SetFormattedText(fmt, remaining or 0)
-    end
-
-    if cfg.timeFormat == "remaining" or not obj.GetTotalDuration then
-        justRemaining()
-        return
-    end
-
-    local okTotal, total = pcall(obj.GetTotalDuration, obj)
-    if not okTotal or not total then justRemaining() return end
-
-    local okMath, spent = pcall(function() return total - remaining end)
-    if not okMath then justRemaining() return end
-
-    if cfg.timeFormat == "elapsed" then
+    elseif cfg.timeFormat == "elapsed" then
         f.time:SetFormattedText(fmt, spent)
     else
         f.time:SetFormattedText(fmt .. " / " .. fmt, spent, total)
