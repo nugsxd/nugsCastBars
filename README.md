@@ -54,8 +54,8 @@ It is class-coloured by default, and turns red when the cast is on **you**.
 
 `/ncast unlock`, or the button in the options window. Every enabled bar shows a demo
 cast while unlocked, so you are lining up the real thing rather than an empty box.
-Drag them, then `/ncast lock`. The two position sliders nudge whichever bar's tab you
-are on, and agree with wherever you last dropped it.
+Drag them, then `/ncast lock`. The two sliders on a bar's Position tab nudge it
+from there, and agree with wherever you last dropped it.
 
 ## Commands
 

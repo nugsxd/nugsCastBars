@@ -171,16 +171,10 @@ local function AddBorder(frame)
     return edges
 end
 
-local function CreateBar(cfgKey, unit, index)
-    local f = CreateFrame("Frame", "nugsCastBar_" .. unit, NCB.Display)
-    f.cfgKey = cfgKey
-    f.unit   = unit
-    f.index  = index
-    f:SetFrameStrata("MEDIUM")
-    f:SetMovable(true)
-    f:SetClampedToScreen(true)
-    f:EnableMouse(false)
-    f:RegisterForDrag("LeftButton")
+-- Everything a bar is made of, and nothing it does: no unit, no events, no place on
+-- screen. The settings window draws its samples on the same thing.
+local function BuildBar(name, parent)
+    local f = CreateFrame("Frame", name, parent)
     f:Hide()
 
     f.bar = CreateFrame("StatusBar", nil, f)
@@ -246,6 +240,19 @@ local function CreateBar(cfgKey, unit, index)
     f.name   = f.bar:CreateFontString(nil, "OVERLAY")
     f.time   = f.bar:CreateFontString(nil, "OVERLAY")
     f.target = f:CreateFontString(nil, "OVERLAY")
+    return f
+end
+
+local function CreateBar(cfgKey, unit, index)
+    local f = BuildBar("nugsCastBar_" .. unit, NCB.Display)
+    f.cfgKey = cfgKey
+    f.unit   = unit
+    f.index  = index
+    f:SetFrameStrata("MEDIUM")
+    f:SetMovable(true)
+    f:SetClampedToScreen(true)
+    f:EnableMouse(false)
+    f:RegisterForDrag("LeftButton")
 
     -- Shown only while the bars are unlocked, so you can tell which is which
     -- before any of them has a real cast on it.
@@ -317,7 +324,6 @@ function Bars:ApplyBar(f)
     if not cfg then return end
 
     f:SetScale(cfg.scale)
-    f:SetSize(cfg.width, cfg.height)
 
     -- Position. Only the first frame of a multi-bar group owns a position; the
     -- rest chain off it so the whole stack moves as one.
@@ -333,6 +339,17 @@ function Bars:ApplyBar(f)
             f:SetPoint("TOP", prev, "BOTTOM", 0, -gap)
         end
     end
+
+    f.dragLabel:SetText(NCB.UnitByKey(f.cfgKey).label ..
+        (f.unit:match("%d$") and (" " .. f.unit:match("%d$")) or "") .. " |cff888888(drag)|r")
+
+    self:StyleBar(f)
+end
+
+-- The look alone: neither where the bar is nor how far it is scaled.
+function Bars:StyleBar(f)
+    local cfg = NCB.Config(f.cfgKey)
+    f:SetSize(cfg.width, cfg.height)
 
     f.bar:SetStatusBarTexture(NCB.TexturePath(cfg.texture))
     f.bg:SetTexture(NCB.TexturePath(cfg.texture))
@@ -418,9 +435,6 @@ function Bars:ApplyBar(f)
         f.target:SetPoint("TOP", f, "BOTTOM", 0, -2)
     end
     f.target:SetShown(cfg.showTarget and cfg.targetPos ~= "inline")
-
-    f.dragLabel:SetText(NCB.UnitByKey(f.cfgKey).label ..
-        (f.unit:match("%d$") and (" " .. f.unit:match("%d$")) or "") .. " |cff888888(drag)|r")
 
     self:Redraw(f)
 end
@@ -1195,7 +1209,8 @@ function Bars:InterruptTint(f)
     local cfg = NCB.Config(f.cfgKey)
     if not (cfg.showInterruptReady or cfg.showInterruptNotReady) then return nil end
 
-    local ready = NCB.Interrupts:Ready()
+    local ready
+    if f.sample then ready = f.sample.ready else ready = NCB.Interrupts:Ready() end
     if ready == nil then return nil end   -- no interrupt to speak of; stand down
 
     if ready then
@@ -1373,14 +1388,22 @@ function Bars:StartPreview(f)
     -- Reset the scale: the bar may have last been seated on a real cast's secret
     -- timestamps, and a 0-to-1 value against those would read as permanently empty.
     f.bar:SetMinMaxValues(0, 1)
+
+    -- A sample in the settings window says which state it is there to show, and shows no
+    -- interrupt colour unless asked: that would cover the very colour being shown.
+    local channel, locked = false, false
+    if f.sample then
+        channel, locked = f.sample.channel or false, f.sample.locked
+        if f.sample.ready ~= nil then locked = false end
+    end
     f.cast = {
         name      = demo.name,
         icon      = demo.icon,
         startedAt = GetTime(),
         duration  = demo.length,
         mode      = "timed",
-        channel   = false,
-        notInterruptible = false,
+        channel   = channel,
+        notInterruptible = locked,
         nameIsPlain = true,
         target    = UnitName("player"),
         targetClass = select(2, UnitClass("player")),
@@ -1412,6 +1435,70 @@ function Bars:ShowPreviews()
             f:Hide()
         end
     end
+end
+
+--------------------------------------------------------------------------------
+-- Samples, for the settings window
+--
+-- A real bar, built, styled and advanced by the code above, that belongs to no unit: it
+-- is not in Bars.list, hears no events and never reaches the screen by itself. What it
+-- plays is a preview like the ones shown while unlocked, in the state it was asked for:
+--   channel = true, locked = true (cannot be interrupted), ready = true / false (your
+--   interrupt), finish = "success" / "interrupted" (ended, and held there), loop = true
+--   (starts over at the end instead of finishing, so it never leaves the state it shows)
+--------------------------------------------------------------------------------
+function Bars:CreateSample(parent)
+    local f = BuildBar(nil, parent)
+    f:SetScript("OnUpdate", function(self, elapsed)
+        local cast = self.cast
+        if self.sample.loop and cast and GetTime() - cast.startedAt >= cast.duration then
+            Bars:StartPreview(self)
+        elseif not self.sample.finish then
+            Bars:Advance(self, elapsed)
+        end
+    end)
+    return f
+end
+
+function Bars:DrawSample(f, key, sample)
+    local fresh = f.cfgKey ~= key or f.sample ~= sample
+    f.cfgKey, f.sample = key, sample
+    for _, live in ipairs(Bars.list) do
+        if live.cfgKey == key then
+            f.unit, f.listIndex = live.unit, live.listIndex
+            break
+        end
+    end
+    self:StyleBar(f)
+    if not (fresh or sample.finish) then return end
+
+    self:StartPreview(f)
+    if sample.finish then
+        -- Run to where it ends, then end it. A success ends itself on the way.
+        local run = f.cast.duration * (sample.finish == "success" and 1 or 0.6)
+        f.cast.startedAt = GetTime() - run
+        self:Advance(f, 0)
+        if f.cast then self:Finish(f, sample.finish) end
+    end
+end
+
+-- How far a sample reaches past its bar on the left, the right and underneath.
+function Bars:SampleReach(f)
+    local cfg = NCB.Config(f.cfgKey)
+    local left, right, below = 1, 1, 1
+    if cfg.showIcon and cfg.iconSide == "RIGHT" then
+        right = cfg.iconGap + cfg.height + 2
+    elseif cfg.showIcon and cfg.iconSide ~= "NONE" then
+        left = cfg.iconGap + cfg.height + 2
+    end
+    if f.target:IsShown() then
+        if cfg.targetPos == "right" then
+            right = right + 6 + (f.target:GetStringWidth() or 0)
+        else
+            below = cfg.fontSize + 4
+        end
+    end
+    return left, right, below
 end
 
 local function DemoCast(f, notInterruptible)

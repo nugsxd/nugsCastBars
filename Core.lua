@@ -342,42 +342,57 @@ end
 function NCB.TexturePath(name) return MediaPath(STOCK_TEXTURES, "statusbar", name) end
 function NCB.FontPath(name)    return MediaPath(STOCK_FONTS, "font", name) end
 
-NCB.OUTLINES     = { "NONE", "OUTLINE", "THICKOUTLINE" }
-NCB.ICON_SIDES   = { "LEFT", "RIGHT", "NONE" }
-NCB.JUSTIFY      = { "LEFT", "CENTER", "RIGHT" }
+NCB.OUTLINES = {
+    { key = "NONE",         label = "None" },
+    { key = "OUTLINE",      label = "Thin" },
+    { key = "THICKOUTLINE", label = "Thick" },
+}
+NCB.ICON_SIDES = {
+    { key = "LEFT",  label = "Left" },
+    { key = "RIGHT", label = "Right" },
+    { key = "NONE",  label = "None" },
+}
+NCB.JUSTIFY = {
+    { key = "LEFT",   label = "Left" },
+    { key = "CENTER", label = "Centre" },
+    { key = "RIGHT",  label = "Right" },
+}
 NCB.TIME_FORMATS = {
-    { key = "remaining", label = "Time remaining" },
-    { key = "elapsed",   label = "Time elapsed" },
-    { key = "both",      label = "Elapsed / total" },
+    { key = "remaining", label = "Time left" },
+    { key = "elapsed",   label = "Time spent" },
+    { key = "both",      label = "Spent / total" },
 }
 NCB.TARGET_POS = {
-    { key = "inline", label = "After the spell name" },
-    { key = "below",  label = "On its own line below" },
-    { key = "right",  label = "Right of the bar" },
+    { key = "inline", label = "After the name" },
+    { key = "below",  label = "Below the bar" },
+    { key = "right",  label = "Beside the bar" },
 }
-NCB.GROWS = { "down", "up" }
+NCB.GROWS = {
+    { key = "down", label = "Down" },
+    { key = "up",   label = "Up" },
+}
 NCB.GCD_ANCHORS = {
-    { key = "playerbar", label = "Under the player cast bar" },
+    { key = "playerbar", label = "Under the player bar" },
     { key = "screen",    label = "Anywhere on screen" },
 }
 NCB.GCD_VISIBILITY = {
     { key = "always",   label = "Always" },
-    { key = "combat",   label = "Only in combat" },
-    { key = "nocombat", label = "Only out of combat" },
+    { key = "combat",   label = "In combat" },
+    { key = "nocombat", label = "Out of combat" },
 }
 NCB.GCD_MODES = {
-    { key = "loop",   label = "Always running (resets on each press)" },
-    { key = "window", label = "Only while a global is running" },
+    { key = "loop",   label = "All the time" },
+    { key = "window", label = "During a cooldown" },
 }
 NCB.GCD_DIRECTIONS = {
-    { key = "drain", label = "Empties as it runs out" },
-    { key = "fill",  label = "Fills as it runs out" },
+    { key = "drain", label = "Empties" },
+    { key = "fill",  label = "Fills" },
 }
 NCB.ANNOUNCE = {
-    { key = "off",    label = "Do not announce" },
-    { key = "chat",   label = "In the chat frame" },
+    { key = "off",    label = "Nowhere" },
+    { key = "chat",   label = "Chat" },
     { key = "screen", label = "On screen" },
-    { key = "both",   label = "Chat and on screen" },
+    { key = "both",   label = "Both" },
 }
 
 --------------------------------------------------------------------------------
@@ -461,6 +476,13 @@ local BAR_OVERRIDES = {
     pet    = { point = "CENTER", x = -330, y = -160, width = 180, height = 18, showTarget = false },
     boss   = { point = "RIGHT",  x = -360, y = 120, width = 200, height = 20 },
 }
+
+-- What one setting of one bar starts out as.
+function NCB.BarDefault(bar, key)
+    local own = BAR_OVERRIDES[bar]
+    if own and own[key] ~= nil then return own[key] end
+    return NCB.barDefaults[key]
+end
 
 -- Copied rather than shared, so nothing that writes to the defaults can reach the
 -- table nugsHide.lua hands every caller. Guarded so Core.lua still loads on its own
@@ -741,7 +763,7 @@ function NCB.ResetBar(key)
 end
 
 -- Everything that is a matter of taste rather than placement. Copied by the
--- options window's "use this look everywhere" button.
+-- options window's "copy this look to every bar" button.
 local LOOK_KEYS = {
     "texture", "font", "fontSize", "fontOutline", "showIcon", "iconSide", "iconZoom",
     "iconGap", "showName", "nameJustify", "nameMaxChars", "showTime", "timeFormat",

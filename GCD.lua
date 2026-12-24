@@ -133,15 +133,9 @@ local function NewBar(parent)
     return b
 end
 
-local function Build()
-    if frame then return end
-
-    local f = CreateFrame("Frame", "nugsCastBarsGCD", NCB.Display)
-    f:SetFrameStrata("MEDIUM")
-    f:SetMovable(true)
-    f:SetClampedToScreen(true)
-    f:EnableMouse(false)
-    f:RegisterForDrag("LeftButton")
+-- What the bar is made of, on its own: the settings window draws its sample on one too.
+local function BuildBar(name, parent)
+    local f = CreateFrame("Frame", name, parent)
     f:Hide()
 
     f.bg = f:CreateTexture(nil, "BACKGROUND")
@@ -174,6 +168,18 @@ local function Build()
 
     f.time = f.overlay:CreateFontString(nil, "OVERLAY")
     f.time:SetPoint("RIGHT", f.overlay, "RIGHT", -3, 0)
+    return f
+end
+
+local function Build()
+    if frame then return end
+
+    local f = BuildBar("nugsCastBarsGCD", NCB.Display)
+    f:SetFrameStrata("MEDIUM")
+    f:SetMovable(true)
+    f:SetClampedToScreen(true)
+    f:EnableMouse(false)
+    f:RegisterForDrag("LeftButton")
 
     f.dragLabel = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     f.dragLabel:SetPoint("BOTTOM", f, "TOP", 0, 3)
@@ -256,52 +262,7 @@ function GCD:Apply()
         frame:SetPoint(cfg.point, UIParent, cfg.relPoint or cfg.point, cfg.x, cfg.y)
     end
     frame:SetScale(scale)
-    frame:SetSize(width, cfg.height)
-
-    local texture = NCB.TexturePath(cfg.texture)
-    frame.bg:SetTexture(texture)
-    frame.bg:SetVertexColor(unpack(cfg.colorBackground))
-
-    for _, b in ipairs({ frame.timerBar, frame.loopBar }) do
-        b:SetStatusBarTexture(texture)
-        b:SetStatusBarColor(unpack(cfg.color))
-    end
-
-    local active = self:ActiveBar()
-    frame.timerBar:SetShown(active == frame.timerBar)
-    frame.loopBar:SetShown(active == frame.loopBar)
-
-    for _, t in ipairs(frame.borders) do
-        t:SetColorTexture(unpack(cfg.colorBorder))
-        t:SetShown(cfg.showBorder)
-    end
-
-    -- Kept above whichever bar is showing, whatever levels those ended up with.
-    frame.overlay:SetFrameLevel(math.max(frame.timerBar:GetFrameLevel(),
-                                         frame.loopBar:GetFrameLevel()) + 2)
-
-    -- A floor on the height: on a 6px bar, a spark scaled purely off that is a
-    -- smudge. It wants to stand proud of the bar to read at all.
-    frame.spark:SetSize(10, math.max(14, cfg.height * 2.4))
-    frame.spark:ClearAllPoints()
-    local fill = active and active:GetStatusBarTexture()
-    if fill then
-        -- Pinned to the moving edge rather than positioned by arithmetic, so it
-        -- tracks a bar whose scale we may not be allowed to read.
-        frame.spark:SetPoint("CENTER", fill, "RIGHT", 0, 0)
-    end
-    frame.spark:SetShown(cfg.showSpark)
-
-    self:UpdateLatency()
-
-    local flags = (cfg.fontOutline ~= "NONE") and cfg.fontOutline or ""
-    local ok, applied = pcall(frame.time.SetFont, frame.time,
-                              NCB.FontPath(cfg.font), cfg.fontSize, flags)
-    if not ok or applied == false then
-        frame.time:SetFontObject("GameFontHighlightSmall")
-    end
-    frame.time:SetTextColor(unpack(cfg.colorText))
-    frame.time:SetShown(cfg.showTime)
+    self:Style(frame, self:ActiveBar(), width)
 
     if not self:ShouldShow() then
         self.running = false
@@ -313,6 +274,56 @@ function GCD:Apply()
     end
 end
 
+-- The look alone. `active` is whichever of the two status bars is in use.
+function GCD:Style(f, active, width)
+    local cfg = NCB.db.gcd
+    f:SetSize(width, cfg.height)
+
+    local texture = NCB.TexturePath(cfg.texture)
+    f.bg:SetTexture(texture)
+    f.bg:SetVertexColor(unpack(cfg.colorBackground))
+
+    for _, b in ipairs({ f.timerBar, f.loopBar }) do
+        b:SetStatusBarTexture(texture)
+        b:SetStatusBarColor(unpack(cfg.color))
+    end
+
+    f.timerBar:SetShown(active == f.timerBar)
+    f.loopBar:SetShown(active == f.loopBar)
+
+    for _, t in ipairs(f.borders) do
+        t:SetColorTexture(unpack(cfg.colorBorder))
+        t:SetShown(cfg.showBorder)
+    end
+
+    -- Kept above whichever bar is showing, whatever levels those ended up with.
+    f.overlay:SetFrameLevel(math.max(f.timerBar:GetFrameLevel(),
+                                     f.loopBar:GetFrameLevel()) + 2)
+
+    -- A floor on the height: on a 6px bar, a spark scaled purely off that is a
+    -- smudge. It wants to stand proud of the bar to read at all.
+    f.spark:SetSize(10, math.max(14, cfg.height * 2.4))
+    f.spark:ClearAllPoints()
+    local fill = active and active:GetStatusBarTexture()
+    if fill then
+        -- Pinned to the moving edge rather than positioned by arithmetic, so it
+        -- tracks a bar whose scale we may not be allowed to read.
+        f.spark:SetPoint("CENTER", fill, "RIGHT", 0, 0)
+    end
+    f.spark:SetShown(cfg.showSpark)
+
+    self:UpdateLatency(f)
+
+    local flags = (cfg.fontOutline ~= "NONE") and cfg.fontOutline or ""
+    local ok, applied = pcall(f.time.SetFont, f.time,
+                              NCB.FontPath(cfg.font), cfg.fontSize, flags)
+    if not ok or applied == false then
+        f.time:SetFontObject("GameFontHighlightSmall")
+    end
+    f.time:SetTextColor(unpack(cfg.colorText))
+    f.time:SetShown(cfg.showTime)
+end
+
 -- The tail of the sweep in which a keypress will still reach the server before the
 -- global expires. On a GCD bar this is arguably more to the point than it is on a
 -- cast bar: "when can I press the next one" is the question the bar exists to
@@ -320,11 +331,10 @@ end
 --
 -- Which end it sits on follows the direction. A draining bar runs out at its left
 -- edge; a filling one runs out at its right.
-function GCD:UpdateLatency()
-    if not frame then return end
+function GCD:UpdateLatency(f)
     local cfg = NCB.db.gcd
     if not cfg.showLatency then
-        frame.latency:Hide()
+        f.latency:Hide()
         return
     end
 
@@ -332,17 +342,17 @@ function GCD:UpdateLatency()
     local lag  = (tonumber(world) or 0) / 1000
     local frac = math.min(0.5, lag / math.max(self:Length(), 0.1))
 
-    frame.latency:SetColorTexture(unpack(cfg.colorLatency))
-    frame.latency:ClearAllPoints()
+    f.latency:SetColorTexture(unpack(cfg.colorLatency))
+    f.latency:ClearAllPoints()
     if cfg.direction == "fill" then
-        frame.latency:SetPoint("TOPRIGHT", frame.overlay, "TOPRIGHT", 0, 0)
-        frame.latency:SetPoint("BOTTOMRIGHT", frame.overlay, "BOTTOMRIGHT", 0, 0)
+        f.latency:SetPoint("TOPRIGHT", f.overlay, "TOPRIGHT", 0, 0)
+        f.latency:SetPoint("BOTTOMRIGHT", f.overlay, "BOTTOMRIGHT", 0, 0)
     else
-        frame.latency:SetPoint("TOPLEFT", frame.overlay, "TOPLEFT", 0, 0)
-        frame.latency:SetPoint("BOTTOMLEFT", frame.overlay, "BOTTOMLEFT", 0, 0)
+        f.latency:SetPoint("TOPLEFT", f.overlay, "TOPLEFT", 0, 0)
+        f.latency:SetPoint("BOTTOMLEFT", f.overlay, "BOTTOMLEFT", 0, 0)
     end
-    frame.latency:SetWidth(math.max(1, frame:GetWidth() * frac))
-    frame.latency:Show()
+    f.latency:SetWidth(math.max(1, f:GetWidth() * frac))
+    f.latency:Show()
 end
 
 --------------------------------------------------------------------------------
@@ -400,7 +410,7 @@ function GCD:Tick()
         self.lengthFrom = nil
         self:LearnFromAPI()
         -- Both the length and the round trip can have moved since the last one.
-        self:UpdateLatency()
+        self:UpdateLatency(frame)
         if cfg.mode == "window" then self:ArmTimer() end
         frame:SetAlpha(1)
         frame:Show()
@@ -429,7 +439,7 @@ function GCD:Tick()
     self.running = active and true or false
 
     if cfg.mode == "loop" then
-        self:DrawLoop(now, cfg)
+        self:DrawLoop(frame, now, cfg)
     elseif cfg.showTime and active and frame.driven then
         self:DrawTimerText(cfg)
     end
@@ -437,18 +447,18 @@ end
 
 -- The metronome. Modulo keeps it repeating on its own; nothing has to notice a
 -- cycle ending and start another.
-function GCD:DrawLoop(now, cfg)
+function GCD:DrawLoop(f, now, cfg)
     local len = self:Length()
     if not self.cycleStart then self.cycleStart = now end
 
     local elapsed = (now - self.cycleStart) % len
     local frac    = elapsed / len
-    local bar     = frame.loopBar
+    local bar     = f.loopBar
     bar:SetMinMaxValues(0, 1)
     bar:SetValue(cfg.direction == "fill" and frac or (1 - frac))
 
     if cfg.showTime then
-        frame.time:SetFormattedText("%." .. cfg.decimals .. "f", len - elapsed)
+        f.time:SetFormattedText("%." .. cfg.decimals .. "f", len - elapsed)
     end
 end
 
@@ -513,6 +523,25 @@ function GCD:SetLocked(locked)
         self.preview = false
         frame:Hide()
     end
+end
+
+-- A sample for the settings window: the same bar, sweeping one global after another
+-- in step with the metronome.
+function GCD:CreateSample(parent)
+    local f = BuildBar(nil, parent)
+    f:SetScript("OnUpdate", function(self) GCD:DrawLoop(self, GetTime(), NCB.db.gcd) end)
+    return f
+end
+
+-- Returns the width and scale it has on screen.
+function GCD:DrawSample(f)
+    local cfg = NCB.db.gcd
+    local from = (cfg.anchor == "playerbar") and NCB.Config("player") or cfg
+    f.timerBar:Hide()
+    self:Style(f, f.loopBar, from.width)
+    self:DrawLoop(f, GetTime(), cfg)
+    f:Show()
+    return from.width, from.scale
 end
 
 --------------------------------------------------------------------------------

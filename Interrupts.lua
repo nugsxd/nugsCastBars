@@ -273,23 +273,11 @@ local function SavePosition(f)
     db.announceY = math.floor(y + 0.5)
 end
 
-local function BuildDisplay()
-    if display then return end
-
-    local f = CreateFrame("Frame", "nugsCastBarsAnnounce", NCB.Display)
+-- The two lines on their own: the settings window draws its sample on one too.
+local function BuildText(name, parent)
+    local f = CreateFrame("Frame", name, parent)
     f:SetSize(360, 44)
-    f:SetFrameStrata("HIGH")
-    f:SetMovable(true)
-    f:SetClampedToScreen(true)
-    f:EnableMouse(false)
-    f:RegisterForDrag("LeftButton")
     f:Hide()
-
-    -- Only ever visible while unlocked, so you can see what you are grabbing.
-    f.bg = f:CreateTexture(nil, "BACKGROUND")
-    f.bg:SetAllPoints()
-    f.bg:SetColorTexture(0.35, 0.72, 1.0, 0.18)
-    f.bg:Hide()
 
     f.text = f:CreateFontString(nil, "OVERLAY")
     f.text:SetPoint("CENTER", 0, 6)
@@ -303,6 +291,24 @@ local function BuildDisplay()
     f.sub:SetPoint("TOP", f.text, "BOTTOM", 0, -1)
     f.sub:SetJustifyH("CENTER")
     f.sub:Hide()
+    return f
+end
+
+local function BuildDisplay()
+    if display then return end
+
+    local f = BuildText("nugsCastBarsAnnounce", NCB.Display)
+    f:SetFrameStrata("HIGH")
+    f:SetMovable(true)
+    f:SetClampedToScreen(true)
+    f:EnableMouse(false)
+    f:RegisterForDrag("LeftButton")
+
+    -- Only ever visible while unlocked, so you can see what you are grabbing.
+    f.bg = f:CreateTexture(nil, "BACKGROUND")
+    f.bg:SetAllPoints()
+    f.bg:SetColorTexture(0.35, 0.72, 1.0, 0.18)
+    f.bg:Hide()
 
     f.dragLabel = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     f.dragLabel:SetPoint("BOTTOM", f, "TOP", 0, 2)
@@ -346,24 +352,41 @@ function Interrupts:ApplyDisplay()
     display:SetPoint(db.announcePoint, UIParent,
                      db.announceRelPoint or db.announcePoint, db.announceX, db.announceY)
 
+    self:Style(display)
+end
+
+function Interrupts:Style(f)
+    local db = NCB.db
     local flags = (db.announceOutline ~= "NONE") and db.announceOutline or ""
     -- SetFont reports failure rather than erroring when a font file will not load.
-    local ok, applied = pcall(display.text.SetFont, display.text,
+    local ok, applied = pcall(f.text.SetFont, f.text,
                               NCB.FontPath(db.announceFont), db.announceFontSize, flags)
     if not ok or applied == false then
-        display.text:SetFontObject("GameFontNormalLarge")
+        f.text:SetFontObject("GameFontNormalLarge")
     end
-    display.text:SetTextColor(unpack(db.announceColor))
+    f.text:SetTextColor(unpack(db.announceColor))
 
     local subSize = math.max(8, math.floor(db.announceFontSize * 0.8))
-    local okSub, appliedSub = pcall(display.sub.SetFont, display.sub,
+    local okSub, appliedSub = pcall(f.sub.SetFont, f.sub,
                                     NCB.FontPath(db.announceFont), subSize, flags)
     if not okSub or appliedSub == false then
-        display.sub:SetFontObject("GameFontNormal")
+        f.sub:SetFontObject("GameFontNormal")
     end
-    display.sub:SetTextColor(unpack(db.announceColor))
+    f.sub:SetTextColor(unpack(db.announceColor))
 
-    display:SetHeight(math.max(28, db.announceFontSize * 2.4))
+    f:SetHeight(math.max(28, db.announceFontSize * 2.4))
+end
+
+-- A sample for the settings window. Two lines, because in combat that is the shape it
+-- usually takes. Returns how much room the words need.
+function Interrupts:DrawSample(parent, f)
+    f = f or BuildText(nil, parent)
+    self:Style(f)
+    f.text:SetText(BuildMessage(self:UsedAbility() or "Kick", "Chaos Bolt", nil))
+    f.sub:SetText("Rageclaw Shaman")
+    f.sub:Show()
+    f:Show()
+    return f, math.max(f.text:GetStringWidth() or 0, f.sub:GetStringWidth() or 0)
 end
 
 -- `secretName` is a name we are allowed to draw but not to join to anything, so it

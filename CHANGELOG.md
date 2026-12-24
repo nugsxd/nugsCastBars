@@ -1,5 +1,17 @@
 # nugsCastBars — changelog
 
+## 0.14.0
+
+- **A new settings window.** Redrawn from scratch, with each bar on the left with its own
+  on/off switch. Every bar has the same four tabs, and you stay on the same tab when you
+  switch bars.
+- **A live preview of every state:** casting, channelling, cannot be interrupted, your
+  interrupt ready or on cooldown, interrupted and finished. Change a colour and you see it
+  straight away.
+- Copy one bar's look to all the others from the preview, or pick which bar to copy from
+  on the General page.
+- Showing the spell icon and choosing its side are one setting now: Left, Right or None.
+
 ## 0.13.1
 
 - **Casting the same spell twice in a row** no longer lets the end of the first cast
