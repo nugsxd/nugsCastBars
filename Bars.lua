@@ -15,6 +15,7 @@
 -- measured the last time we watched that spell finish.
 --------------------------------------------------------------------------------
 local ADDON_NAME, NCB = ...
+local Kit = NCB.Kit
 
 local Bars = {}
 NCB.Bars = Bars
@@ -171,6 +172,14 @@ local function AddBorder(frame)
     return edges
 end
 
+local SHIELD_GAP = 4
+
+-- Whole pixels, and never too small to make out.
+local function ShieldSize(cfg)
+    local onIcon = cfg.showIcon and cfg.iconSide == "LEFT"
+    return math.max(12, math.floor(cfg.height * (onIcon and 0.65 or 0.85) + 0.5))
+end
+
 -- Everything a bar is made of, and nothing it does: no unit, no events, no place on
 -- screen. The settings window draws its samples on the same thing.
 local function BuildBar(name, parent)
@@ -233,8 +242,15 @@ local function BuildBar(name, parent)
     f.icon:SetAllPoints()
     f.iconBorders = AddBorder(f.iconHolder)
 
-    f.shield = f:CreateTexture(nil, "OVERLAY")
-    f.shield:SetTexture("Interface\\CastingBar\\UI-CastingBar-Small-Shield")
+    -- A frame of its own, above the spell icon, whose corner it sits on.
+    f.shield = CreateFrame("Frame", nil, f)
+    f.shield:SetFrameLevel(f.iconHolder:GetFrameLevel() + 2)
+    f.shield.rim  = Kit.Glyph(f.shield, "disc", 1, { 0.72, 0.74, 0.8, 1 }, "BACKGROUND", 0)
+    f.shield.fill = Kit.Glyph(f.shield, "disc", 1, { 0.07, 0.08, 0.1, 1 }, "BACKGROUND", 1)
+    f.shield.mark = Kit.Glyph(f.shield, "shield", 1, { 1, 1, 1, 1 }, "ARTWORK")
+    f.shield.rim:SetAllPoints()
+    f.shield.fill:SetPoint("CENTER")
+    f.shield.mark:SetPoint("CENTER")
     f.shield:Hide()
 
     f.name   = f.bar:CreateFontString(nil, "OVERLAY")
@@ -378,12 +394,17 @@ function Bars:StyleBar(f)
         f.icon:SetTexCoord(unpack(cfg.iconZoom and { 0.08, 0.92, 0.08, 0.92 } or { 0, 1, 0, 1 }))
     end
 
+    -- On the corner of an icon to the left, or else beside the bar: over the bar it would
+    -- cover the start of the spell name.
+    local badge = ShieldSize(cfg)
+    f.shield:SetSize(badge, badge)
+    f.shield.fill:SetSize(badge - 2, badge - 2)
+    f.shield.mark:SetSize(badge * 0.72, badge * 0.72)
     f.shield:ClearAllPoints()
-    f.shield:SetSize(cfg.height * 1.5, cfg.height * 1.5)
     if showIcon and cfg.iconSide == "LEFT" then
-        f.shield:SetPoint("CENTER", f.iconHolder, "CENTER", 0, 0)
+        f.shield:SetPoint("CENTER", f.iconHolder, "BOTTOMLEFT", badge * 0.2, badge * 0.2)
     else
-        f.shield:SetPoint("CENTER", f, "LEFT", cfg.height * 0.4, 0)
+        f.shield:SetPoint("RIGHT", f, "LEFT", -SHIELD_GAP, 0)
     end
 
     -- Pin the spark to the moving edge of the fill texture rather than working out
@@ -1490,6 +1511,10 @@ function Bars:SampleReach(f)
         right = cfg.iconGap + cfg.height + 2
     elseif cfg.showIcon and cfg.iconSide ~= "NONE" then
         left = cfg.iconGap + cfg.height + 2
+        if cfg.showShield then left = left + math.ceil(ShieldSize(cfg) * 0.3) end
+    end
+    if cfg.showShield and not (cfg.showIcon and cfg.iconSide == "LEFT") then
+        left = SHIELD_GAP + ShieldSize(cfg) + 1
     end
     if f.target:IsShown() then
         if cfg.targetPos == "right" then

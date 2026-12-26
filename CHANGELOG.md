@@ -1,5 +1,11 @@
 # nugsCastBars — changelog
 
+## 0.14.1
+
+- **A clearer "cannot be interrupted" shield.** It's a small badge on the corner of the
+  spell icon now, or beside the bar when there is no icon on the left, so it no longer
+  covers the start of the spell name.
+
 ## 0.14.0
 
 - **A new settings window.** Redrawn from scratch, with each bar on the left with its own
