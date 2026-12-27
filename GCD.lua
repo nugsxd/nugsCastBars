@@ -201,7 +201,6 @@ local function Build()
     -- already there, so this order keeps the metronome ticking AND gets the invariant;
     -- the other order would have the line above silently replace it.
     NCB.InstallMove(f, {
-        label = "the GCD bar",
         -- The mouse belongs to the lock state, not to this call.
         mouse   = false,
         canMove = function() return not NCB.db.locked end,

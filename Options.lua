@@ -525,7 +525,7 @@ local function BuildInterruptsPage()
     card:Input(General("interruptSpells", {
         label = "Spell id", desc = "Found from your class. Fill this in only if it picked the wrong one.",
         placeholder = "Automatic",
-        tip = { "Separate several with commas.", "/ncast diag prints what was found." },
+        tip = "Separate several with commas.",
         status = function()
             local spells = NCB.Interrupts.spells
             if #spells == 0 then return "Nothing found, so interrupt colours do nothing.", true end

@@ -49,8 +49,6 @@ end
 --     therefore run through Plain(), giving a true/false/nil tri-state where nil
 --     honestly means "not allowed to know".
 local issecretvalue = _G.issecretvalue
-NCB.secretsExist = (issecretvalue ~= nil)
-
 function NCB.IsSecret(v)
     if v == nil or not issecretvalue then return false end
     return issecretvalue(v) and true or false
@@ -891,8 +889,6 @@ local function Usage()
     print("  |cffffd479/ncast on|r / |cffffd479/ncast off|r - master switch")
     print("  |cffffd479/ncast reset <player|target|focus|pet|boss|all>|r")
     print("  |cffffd479/ncast minimap|r - show or hide the minimap button")
-    print("  |cffffd479/ncast diag|r - report what the addon sees on every bar")
-    print("  |cffffd479/ncast debug|r - log every spellcast event as it arrives")
 end
 
 SLASH_NUGSCASTBARS1 = "/ncast"
@@ -922,14 +918,6 @@ SlashCmdList["NUGSCASTBARS"] = function(msg)
 
     elseif cmd == "test" then
         NCB.Bars:TestAll()
-
-    elseif cmd == "diag" then
-        NCB.Diagnostics()
-
-    elseif cmd == "debug" then
-        NCB.debug = not NCB.debug
-        NCB.Print("debug " .. (NCB.debug and
-            "on - every spellcast event for a watched unit is now logged." or "off."))
 
     elseif cmd == "minimap" then
         db.minimapHidden = not db.minimapHidden

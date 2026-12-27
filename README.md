@@ -66,22 +66,9 @@ from there, and agree with wherever you last dropped it.
 /ncast on | off         master switch
 /ncast reset <bar|all>  start a bar over  (player|target|focus|pet|boss|all)
 /ncast minimap          show or hide the minimap button
-/ncast diag             what the addon sees on every bar, right now
-/ncast debug            log every spellcast event as it arrives
 ```
 
-## When a bar does not show up
-
-`/ncast diag` prints a line per bar: whether it is enabled, whether the unit is
-even there, whether the frame is shown and at what alpha, its size and position,
-whether its events are registered, and what the client says that unit is casting
-at that moment. Target the unit that is casting and run it — the line tells you
-whether the addon is missing the cast or drawing it somewhere you are not looking.
-
-`/ncast debug` then logs each spellcast event as it lands, which separates "no event
-arrived" from "event arrived, bar did not draw".
-
-Bars do not rely on events alone: five times a second each one checks what its
+Bars do not rely on the game's events alone: five times a second each one checks what its
 unit is actually casting and corrects itself, so a missed event costs at most a
 fifth of a second.
 
@@ -111,7 +98,7 @@ work. nugsCastBars uses that throughout:
   without any code branching on the value.
 - `UnitSpellTargetName` / `UnitSpellTargetClass` give the cast's actual target.
 
-Each bar reports which mode it is drawing in (`/ncast diag`):
+Each bar draws in one of these ways, depending on what the game gives out:
 
 | mode | when | what you get |
 |---|---|---|

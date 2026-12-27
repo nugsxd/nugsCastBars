@@ -28,9 +28,8 @@ local Plain = NCB.Plain
 -- Class table
 -- Every id is checked against the spellbook before it is used, so one that is
 -- wrong or has been retired drops out of the list rather than sitting there
--- reporting a cooldown that never moves. `/ncast diag` prints what survived, which
--- is how you find out this table has gone stale - and the override box in the
--- options window is how you fix it without waiting for me.
+-- reporting a cooldown that never moves. The options window shows what survived, and
+-- its override box is the fix when this table has gone stale.
 --------------------------------------------------------------------------------
 local CLASS_INTERRUPTS = {
     DEATHKNIGHT = { 47528 },            -- Mind Freeze
@@ -105,15 +104,7 @@ function Interrupts:Rebuild()
     end
 
     self.spells = list
-    self.class  = PlayerClass()
     return list
-end
-
--- What this class *could* have, before the spellbook filter. Only used by the
--- diagnostics, to tell "your class has no entry here" apart from "you do not
--- currently know any of them".
-function Interrupts:Candidates()
-    return CLASS_INTERRUPTS[PlayerClass() or ""] or {}
 end
 
 function Interrupts:Name(spellID)
@@ -319,7 +310,6 @@ local function BuildDisplay()
     -- it asserts that a frame nobody is holding is not moving, rather than closing one
     -- more route by which a move could be left running.
     NCB.InstallMove(f, {
-        label = "the interrupt announcement",
         -- The mouse belongs to the lock state, not to this call.
         mouse   = false,
         canMove = function() return not NCB.db.locked end,

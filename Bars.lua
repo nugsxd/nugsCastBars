@@ -294,7 +294,6 @@ local function CreateBar(cfgKey, unit, index)
     -- already there, so this order keeps the bar advancing AND gets the invariant;
     -- the other order would have the line above silently replace it.
     NCB.InstallMove(f, {
-        label = "a cast bar",
         -- The mouse belongs to the lock state, not to this call: a bar takes clicks
         -- only while unlocked, so every click lands in the world the rest of the time.
         mouse   = false,
@@ -814,13 +813,6 @@ end
 -- interruptedBy, barID) on EMPOWER_STOP.
 function Bars:OnUnitEvent(f, event, unit, castGUID, spellID, arg4, arg5, arg6)
     if unit ~= f.unit then return end
-    if NCB.debug then
-        -- tostring() on a secret value is itself off limits, so the id is reported
-        -- only when it survives Plain().
-        local id = Plain(spellID)
-        NCB.Print(string.format("|cff8cd2ff%s|r %s spell=%s", unit, event,
-            id and tostring(id) or "secret/none"))
-    end
     local cfg = NCB.Config(f.cfgKey)
     if not (NCB.db and NCB.db.enabled and cfg and cfg.enabled) then return end
 
@@ -998,106 +990,6 @@ poller:SetScript("OnUpdate", function(_, elapsed)
         end
     end
 end)
-
---------------------------------------------------------------------------------
--- Diagnostics
--- Answers "why is that bar not showing" without a guessing game: what the addon
--- thinks each bar is, where it put it, whether the unit is even there, and what
--- the client says that unit is casting this instant.
---------------------------------------------------------------------------------
-function NCB.Diagnostics()
-    NCB.Print("v" .. NCB.version .. " diagnostics")
-    print(string.format("  master |cffffd479%s|r, bars |cffffd479%s|r, secret-value API %s",
-        NCB.db.enabled and "on" or "OFF",
-        NCB.db.locked and "locked" or "unlocked",
-        NCB.secretsExist and "present" or "absent"))
-    local held = Bars:HeldBy()
-    print(string.format("  display: %s",
-        held and ("|cffd8a13fhidden|r (" .. held .. ")") or
-        (NCB.Display:IsShown() and "on screen" or "|cffff4040hidden, no reason|r")))
-
-    for _, f in ipairs(Bars.list) do
-        local cfg = NCB.Config(f.cfgKey)
-        local point, _, _, x, y = f:GetPoint(1)
-        print(string.format(
-            "  |cffffd479%-7s|r %-3s frame:%-6s alpha %.2f  %dx%d @ %s %d,%d  events:%s",
-            f.unit,
-            cfg.enabled and "on" or "OFF",
-            f:IsShown() and "shown" or "hidden",
-            f:GetAlpha(),
-            math.floor(f:GetWidth() + 0.5), math.floor(f:GetHeight() + 0.5),
-            tostring(point), math.floor((x or 0) + 0.5), math.floor((y or 0) + 0.5),
-            f:IsEventRegistered("UNIT_SPELLCAST_START") and "yes" or "|cffff4040NO|r"))
-
-        -- Nothing secret is printed: a secret value cannot go through string.format
-        -- at all, so each one is reported as the fact that it is secret.
-        local live = ReadCast(f.unit)
-        if live then
-            local interrupt = "unknown"
-            if live.notInterruptible ~= nil then
-                interrupt = live.notInterruptible and "cannot" or "can"
-            end
-            print(string.format(
-                "        casting: %s | times: %s | interrupt: %s | drawing as: %s",
-                live.nameIsPlain and live.name or "|cffaaaaaa<secret>|r",
-                (live.startTime and live.endTime) and "readable" or "|cffaaaaaa secret|r",
-                interrupt,
-                f.cast and tostring(f.cast.mode) or "|cffff4040not drawing|r"))
-        else
-            print("        nothing being cast by that unit right now")
-        end
-    end
-    local sample = Bars.list[1]
-    print(string.format("  client timer API: %s   secret-boolean display: %s",
-        HAS_TIMER_API and "|cff40ff40present|r" or "|cffff4040missing|r",
-        (sample and sample.shield.SetAlphaFromBoolean)
-            and "|cff40ff40present|r" or "|cffff4040missing|r"))
-    -- Interrupt tracking, which is the one thing here the client still answers
-    -- plainly, so a wrong spell id is worth being loud about.
-    local spells = NCB.Interrupts.spells
-    if #spells == 0 then
-        local candidates = #NCB.Interrupts:Candidates()
-        print(string.format("  interrupt: |cffff4040none found|r for %s - %s",
-            tostring(NCB.Interrupts.class),
-            candidates == 0 and "no entry for this class"
-                or "class has entries but you know none of them; set ids in the options"))
-    else
-        local names = {}
-        for _, id in ipairs(spells) do
-            names[#names + 1] = NCB.Interrupts:Name(id) .. " (" .. id .. ")"
-        end
-        local ready = NCB.Interrupts:Ready()
-        print(string.format("  interrupt: %s%s | right now: %s",
-            table.concat(names, ", "),
-            NCB.Interrupts.fromOverride and " |cffaaaaaa(your override)|r" or "",
-            ready == nil and "unknown"
-                or (ready and "|cff40ff40ready|r" or "|cffff4040on cooldown|r")))
-    end
-    print(string.format("  on landing one: announce %s, sound %s%s",
-        tostring(NCB.db.interruptAnnounce),
-        NCB.db.interruptSound and ("on (" .. tostring(NCB.db.interruptSoundName) .. ")") or "off",
-        NCB.Interrupts.watching and "" or " |cffaaaaaa- not watching|r"))
-
-    -- The global cooldown bar: whether it is on, and whether the two things it
-    -- needs from the client are actually answering.
-    local gcfg    = NCB.db.gcd
-    local running = NCB.GCD.IsRunning()
-    print(string.format("  gcd bar: %s, %s, anchored %s | readable: %s | handle: %s",
-        gcfg.enabled and "on" or "OFF",
-        tostring(gcfg.mode),
-        tostring(gcfg.anchor),
-        running == nil and "|cffff4040no|r" or ("yes, " .. (running and "running now" or "idle")),
-        (C_Spell and C_Spell.GetSpellCooldownDuration) and "|cff40ff40present|r"
-            or "|cffff4040missing|r"))
-    print(string.format("  gcd length: %.2fs (%s)", NCB.GCD:Length(),
-        NCB.GCD.length and (NCB.GCD.lengthFrom == "client" and "read from the client"
-                            or "measured here") or "assumed - none seen yet"))
-
-    print("  |cffaaaaaadrawing modes: timer|r = client-driven bar and countdown, " ..
-          "|cffaaaaaatimed|r = our own maths, |cffaaaaaasecret|r = accurate bar but no " ..
-          "numbers, |cffaaaaaaguessed|r = remembered length, |cffaaaaaaunknown|r = sweep.")
-    print("  |cffaaaaaa/ncast debug|r logs every spellcast event as it arrives.")
-end
 
 --------------------------------------------------------------------------------
 -- Drawing

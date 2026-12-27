@@ -1,5 +1,11 @@
 # nugsCastBars — changelog
 
+## 0.15.0
+
+- **Fewer commands.** `diag` and `debug` are gone. They were troubleshooting tools, and nothing
+  your bars do has changed.
+- Fixed an error that could come up as a window closed under your mouse.
+
 ## 0.14.1
 
 - **A clearer "cannot be interrupted" shield.** It's a small badge on the corner of the
